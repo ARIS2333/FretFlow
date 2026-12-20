@@ -2,7 +2,7 @@
 from collections import defaultdict
 import pymupdf
 
-def analyze_pdf(path):
+def analyze_pdf(path, positions=None):
     bars, events, issues = [], [], []
     with pymupdf.open(path) as doc:
         for page in doc:
@@ -35,7 +35,7 @@ def analyze_pdf(path):
                         if 'Arial' in font and -1<h-y<36 and t.strip('()').isdigit():
                             string=round((h-y-2.3)/6.378)
                             if 0<=string<=5:
-                                tab.append((x,[64,59,55,50,45,40][string]+int(t.strip('()')),size<6,'(' in t))
+                                tab.append((x,[64,59,55,50,45,40][string]+int(t.strip('()')),size<6,'(' in t,string+1,int(t.strip('()'))))
                     left=right
                     tab.sort()
                     # Some eighth-rest underlines start at the following grace note.
@@ -52,9 +52,12 @@ def analyze_pdf(path):
                             local.append([base+onset])
                         elif tab and tab[0][0]<x+3:
                             while tab and tab[0][2]:
-                                slide=tab.pop(0)[1]
+                                grace=tab.pop(0)
+                                slide=grace[1]
                             if tab and abs(tab[0][0]-x)<3:
-                                _,key,_,tie=tab.pop(0)
+                                _,key,_,tie,string,fret=tab.pop(0)
+                                if not tie and positions is not None:
+                                    positions.append((len(bars),string,fret,grace[4:] if slide else None))
                                 if not tie: local.append([base+onset,key,slide])
                                 slide=None
                         onset+=duration

@@ -1,0 +1,52 @@
+.board{background:#fbfcf9;border-block:1px solid #d5dfdb;padding:8px 2%;max-height:43dvh;overflow:auto;flex:none}
+.boardTop,.boardInfo,.boardInfo div{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.board button{font-size:12px;padding:5px 9px}
+.board button[aria-pressed=true]{background:#10685c;color:white;border-color:#10685c}
+.boardTop strong{margin-right:10px}
+.board .fold,.boardInfo div{margin-left:auto}
+.neck{overflow-x:auto;margin:5px auto;max-width:1150px}
+.neck svg{display:block;width:100%;min-width:875px;max-height:22dvh;min-height:138px}
+.neck [role=button]{cursor:pointer}
+.neck [role=button]:hover circle,.neck [role=button]:focus circle{stroke:white;stroke-width:2}
+.boardInfo{font-size:12px;color:#476460}
+.boardInfo em{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px}
+@media(max-height:720px){.board{max-height:36dvh}header,footer{padding-block:7px}}
+main,section{min-height:0}
+@media(max-width:600px){
+ aside,header,footer{flex:none}
+ aside{padding:1px 6px}
+ aside button{padding:4px 9px}
+ header{padding:4px 7px;gap:3px}
+ header>div:first-child,header a{display:none}
+ header .controls{width:100%;justify-content:space-between}
+ header select{max-width:37%;padding:5px 2px;font-size:11px}
+ .guitar-volume{font-size:10px;gap:2px}
+ .guitar-volume input{width:45px}
+ .board{padding:4px 6px;max-height:42dvh}
+ .boardTop{gap:3px}
+ .boardTop strong{font-size:12px;letter-spacing:-.5px;margin-right:0}
+ .board button{padding:4px;font-size:11px}
+ .boardInfo{font-size:11px;gap:4px}
+ .boardInfo div{margin:auto}
+ .neck{margin:2px auto}
+ .neck svg{min-width:850px;min-height:134px;max-height:134px}
+ footer{padding:4px}
+ footer .controls{font-size:11px;gap:3px}
+ footer button,footer select,footer input[type=number]{padding:4px}
+ footer input[type=number]{width:48px}
+ footer .start{width:32px;height:32px;margin:0}
+ .line{margin-bottom:2px}
+}
+.range{display:none}
+@media(max-width:600px){
+ .boardTop button span{display:none}
+ .boardTop button{min-width:25px}
+ .range{display:inline}
+ .neck{scrollbar-width:none}
+ .neck::-webkit-scrollbar{display:none}
+}
+@media(max-width:600px){
+ .boardTop button[aria-pressed]:not(:first-of-type){order:1;flex:1 0 22%;white-space:nowrap}
+ .boardTop .fold{margin-left:auto}
+ .boardTop:after{content:"";flex-basis:100%;order:0}
+}

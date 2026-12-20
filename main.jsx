@@ -1,3 +1,5 @@
+import {useMemo} from 'react'
+import Board from './Board'
 import {guitar} from './guitar'
 import React,{useState as state,useRef as ref,useEffect as effect} from 'react'
 import {createRoot} from 'react-dom/client'
@@ -28,8 +30,17 @@ function Room({s}){
  const [ready,enable]=state(false),[voices,list]=state([]),[voice,choose]=state(0)
  const audio=ref(),host=ref(),api=ref(),ctx=ref(),cursor=ref(),scroll=ref()
  const [analysis,result]=state(null)
+ const [board,loadBoard]=state(null)
+ effect(()=>{
+   if(!pdf||!s.pages)return
+   const controller=new AbortController()
+   fetch('/board/'+s.pdf.split('/').map(encodeURIComponent).join('/'),{signal:controller.signal})
+     .then(r=>r.json()).then(loadBoard).catch(()=>{})
+   return ()=>controller.abort()
+ },[pdf])
  const bars=known?originalBars:analysis?.bars||[]
  const notes=known?originalNotes:analysis?.notes
+ const aligned=useMemo(()=>board?.maps&&JSON.stringify(board.events)===JSON.stringify(notes),[board,notes])
  const defaultOffset=known?.38:analysis?.offset??0
  effect(()=>{
    if(!pdf||!s.pages||known)return
@@ -88,7 +99,7 @@ function Room({s}){
    }
    frame();return ()=>cancelAnimationFrame(id)
  },[playing,track,tempo,click,offset])
- effect(()=>{if(mapped)cursor.current?.scrollIntoView({block:'center',behavior:'smooth'})},[bar,mapped])
+ effect(()=>{if(mapped)cursor.current?.scrollIntoView({block:'center',behavior:'smooth'})},[bar,mapped,aligned])
  effect(()=>()=>{ctx.current?.close()},[])
  function seek(t){
    if(track){audio.current.currentTime=Math.max(0,t);tick(Math.max(0,t))}
@@ -122,6 +133,9 @@ function Room({s}){
  {!pdf&&<option value="">谱内播放</option>}
  {s.tracks.map(t=><option key={t} value={t}>{name(t)}</option>)}</select>
  <a href={url(s.file)} download>原谱 ↓</a></div></header>
+ {mapped&&aligned&&
+   <Board data={board} tick={beat*4} ctx={ctx} seek={t=>seek(offset+t*15/tempo)}/>}
+ {mapped&&(board?.status==='stale'||(board?.maps&&!aligned))&&<small>谱面或节奏已变化，请重新校对指板地图。</small>}
  <section ref={scroll}>
  {pdf?<>{!mapped&&<p>{s.pages?(analysis?.error||(!known&&!analysis?'正在分析六线谱和伴奏…':'当前音频没有同步标记')):'无法解析此 GP，且未找到同名 PDF'}</p>}
  {mapped&&analysis&&<p>自动跟谱 · {analysis.uncertain?'起拍和速度待核对':'恒速 4/4 拍'}{analysis.issues.length>0&&' · 以下小节已静音，待校对 ' +analysis.issues.join('、')}</p>}

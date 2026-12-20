@@ -2,6 +2,8 @@ from pathlib import Path
 from zipfile import ZipFile, is_zipfile
 from flask import Flask, send_from_directory, abort, Response
 import pymupdf
+import hashlib
+import json
 from pipeline import prepare
 from subprocess import SubprocessError
 
@@ -61,9 +63,26 @@ def library():
                     pages = len(doc)
             except RuntimeError:
                 pass
+        board_file=pdf.parent/".fretflow"/"fretboard.json"
         songs.append(dict(title=p.stem, file=relative(p), locked=locked, tracks=tracks,
-                          pdf=relative(pdf), pages=pages, version=str((p.stat().st_mtime_ns,pdf.stat().st_mtime_ns if pages else 0,[(root/t).stat().st_mtime_ns for t in tracks]))))
+                          pdf=relative(pdf), pages=pages, version=str((board_file.stat().st_mtime_ns if board_file.is_file() else 0,p.stat().st_mtime_ns,pdf.stat().st_mtime_ns if pages else 0,[(root/t).stat().st_mtime_ns for t in tracks]))))
     return songs
+
+@app.get("/board/<path:name>")
+def board(name):
+    pdf=(root/name).resolve()
+    if not pdf.is_relative_to(root) or pdf.suffix.lower()!='.pdf' or not pdf.is_file():
+        abort(404)
+    cache=(pdf.parent/'.fretflow'/'fretboard.json').resolve()
+    if not cache.is_relative_to(root) or not cache.is_file():
+        return dict(status="missing")
+    try:
+        data=json.loads(cache.read_text())
+        if data['pdf']!=name or data['digest']!=hashlib.sha256(pdf.read_bytes()).hexdigest():
+            return dict(status="stale")
+        return data
+    except (ValueError, KeyError, OSError, TypeError):
+        return dict(status="stale")
 
 @app.get("/analysis/<path:name>")
 def analysis(name):
