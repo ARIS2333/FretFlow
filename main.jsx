@@ -103,12 +103,44 @@ function Room({s}){
  },[pdf,track])
  const beat=Math.max(0,(time-offset)*tempo/60),bar=Math.min(bars.length-1,Math.floor(beat/4))
  const mapped=pdf&&bars.length>0&&!!track&&!/片段|示范/.test(track)
+ const [gpBars,setGpBars]=state([])
+ const count=mapped?bars.length:!pdf&&!track&&ready?gpBars.length:0
+ const [first,setFirst]=state(1),[lastBar,setLastBar]=state(1),[loop,setLoop]=state(false)
+ const looping=loop&&count>=lastBar
+ const from=Math.max(0,offset+(first-1)*240/tempo)
+ const until=offset+lastBar*240/tempo
+ const loopEnd=looping&&mapped?lastBar*16:Infinity
+ effect(()=>{
+   if(!mapped||!looping)return
+   const media=audio.current
+   const restart=()=>{media.currentTime=from;tick(from)}
+   restart()
+   function checkEnd(){
+     if(!media.paused&&media.currentTime>=until)restart()
+   }
+   function repeat(){
+     if(from<media.duration){restart();media.play().catch(()=>play(false))}
+   }
+   media.addEventListener('ended',repeat)
+   const timer=setInterval(checkEnd,20)
+   return ()=>{clearInterval(timer);media.removeEventListener('ended',repeat)}
+ },[mapped,looping,from,until])
+ effect(()=>{
+   const a=api.current
+   if(!a||!ready||!gpBars.length||track||pdf)return
+   if(!looping)return
+   const startTick=gpBars[first-1].start
+   a.playbackRange={startTick,endTick:gpBars[lastBar-1].end}
+   a.isLooping=true
+   a.tickPosition=startTick
+   return ()=>{a.isLooping=false;a.playbackRange=null}
+ },[looping,first,lastBar,gpBars,ready,track,pdf])
  const [mode,setMode]=state('mix'),[level,setLevel]=state(.7)
  effect(()=>{
    audio.current.muted=mapped&&mode==='solo'
    if(mapped&&playing&&mode!=='back'&&ctx.current)
-     return guitar(ctx.current,audio.current,offset,tempo,level,notes)
- },[mapped,playing,mode,level,offset,tempo,speed,track,notes])
+     return guitar(ctx.current,audio.current,offset,tempo,level,notes,loopEnd)
+ },[mapped,playing,mode,level,offset,tempo,speed,track,notes,loopEnd])
  effect(()=>{
    if(pdf)return
    const a=api.current=new window.alphaTab.AlphaTabApi(host.current,{
@@ -117,7 +149,13 @@ function Room({s}){
    })
    a.error.on(()=>{fallback(true);select(s.tracks[0]||'')})
    a.scoreLoaded.on(score=>{bpm(score.tempo);list(score.tracks.map(t=>t.name))})
-   a.playerReady.on(()=>enable(true))
+   a.playerReady.on(()=>{
+     enable(true)
+     if(a.tickCache&&a.score)setGpBars(a.score.masterBars.map(b=>{
+       const start=a.tickCache.getMasterBarStart(b)
+       return {start,end:start+b.calculateDuration()}
+     }))
+   })
    a.playerPositionChanged.on(e=>{
      if(!audio.current?.getAttribute('src')){tick(e.currentTime/1000);duration(e.endTime/1000)}
    })
@@ -151,6 +189,7 @@ function Room({s}){
  effect(()=>{if(mapped)cursor.current?.scrollIntoView({block:'center',inline:'center',behavior:'smooth'})},[bar,mapped,aligned])
  effect(()=>()=>{ctx.current?.close()},[])
  function seek(t){
+   if(looping&&mapped&&(t<from||t>=until))t=from
    if(track){audio.current.currentTime=Math.max(0,t);tick(Math.max(0,t))}
    if(api.current)api.current.timePosition=Math.max(0,t-(track?offset:0))*1000
  }
@@ -166,6 +205,7 @@ function Room({s}){
    window.addEventListener('keydown',key);return ()=>window.removeEventListener('keydown',key)
  })
  function change(t){
+   setLoop(false);setFirst(1);setLastBar(1)
    audio.current.pause();api.current?.stop();play(false);tick(0);duration(0);select(t)
    shift(Number(localStorage.getItem(s.file+t)??defaultOffset))
  }
@@ -190,12 +230,23 @@ function Room({s}){
  {mapped&&analysis&&<p>自动跟谱 · {analysis.uncertain?'起拍和速度待核对':'恒速 4/4 拍'}{analysis.issues.length>0&&' · 以下小节已静音，待校对 ' +analysis.issues.join('、')}</p>}
  {Array.from({length:s.pages},(_,p)=><article key={p}>
  <img loading="lazy" src={'/page/'+p+'/'+s.pdf.split('/').map(encodeURIComponent).join('/')} alt={'第 '+(p+1)+' 页'}/>
- {mapped&&bars.map(({p:page,x,y,w},i)=>page===p&&<div key={i} className={'measure '+(i===bar?'on':'')} ref={i===bar?cursor:null}
+ {mapped&&bars.map(({p:page,x,y,w},i)=>page===p&&<div key={i} className={'measure '+(looping&&i>=first-1&&i<lastBar?'inLoop ':'')+(i===bar?'on':'')} ref={i===bar?cursor:null}
  style={{left:x/481*100+'%',top:(y-37)/680*100+'%',width:w/481*100+'%'}}
  onClick={e=>{const r=e.currentTarget.getBoundingClientRect();seek(offset+(i+(e.clientX-r.left)/r.width)*240/tempo)}}>
  {i===bar&&<b style={{left:Math.min(1,beat/4-i)*100+'%'}}/>}</div>)}</article>)}</>:<div className="gp" ref={host}/>}
  </section>
- <footer><audio ref={audio} src={track?url(track):undefined} onLoadedMetadata={e=>{duration(e.target.duration);e.target.playbackRate=speed}} onPlay={()=>play(true)} onPause={()=>play(false)}/>
+ <footer>{count>0&&<div className="repeatBars">
+ <button aria-pressed={looping} onClick={()=>setLoop(!looping)}>↻ {looping?'关闭循环':'开启循环'}</button>
+ <span>第</span>
+ <select aria-label="起始小节" value={first} onChange={e=>{const n=+e.target.value;setFirst(n);setLastBar(Math.max(n,lastBar))}}>
+ {Array.from({length:count},(_,i)=><option key={i} value={i+1}>{i+1}</option>)}</select>
+ <span>至</span>
+ <select aria-label="结束小节" value={lastBar} onChange={e=>setLastBar(+e.target.value)}>
+ {Array.from({length:count-first+1},(_,i)=><option key={i} value={first+i}>{first+i}</option>)}</select>
+ <span>小节</span>
+ {mapped&&<button onClick={()=>{setFirst(bar+1);setLastBar(bar+1)}}>当前小节</button>}
+ </div>}
+ <audio ref={audio} src={track?url(track):undefined} onLoadedMetadata={e=>{duration(e.target.duration);e.target.playbackRate=speed}} onPlay={()=>play(true)} onPause={()=>play(false)}/>
  <div className="line">{clock(time)}<input type="range" min="0" step=".01" max={length} value={time} onChange={e=>seek(+e.target.value)}/>{clock(length)}
  <div className="scoreZoom" role="group" aria-label="谱面缩放">
  谱面<button aria-label="缩小谱面" disabled={zoom<=75} onClick={()=>resizeScore(zoom-25)}>−</button>

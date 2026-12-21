@@ -2,7 +2,7 @@
 
 // One monophonic lead voice. Schedule against the media clock in short windows
 // so rate changes and seeks never leave queued notes behind.
-export function guitar(context, media, offset, tempo, volume, notes) {
+export function guitar(context, media, offset, tempo, volume, notes, limit=Infinity) {
   const step = 15 / tempo
   const bus = context.createGain()
   bus.gain.value = volume * .36
@@ -65,9 +65,10 @@ export function guitar(context, media, offset, tempo, volume, notes) {
     }
     while(next<notes.length-1){
       const note=notes[next]
+      if(note[0]>=limit)break
       const start=origin+note[0]*step/speed
       if(start>now+.16)break
-      const end=origin+notes[++next][0]*step/speed
+      const end=origin+Math.min(limit,notes[++next][0])*step/speed
       if(note.length===1||end<now+.015)continue
       pluck(note,Math.max(start,now),end-Math.max(start,now),start<now-.08)
     }

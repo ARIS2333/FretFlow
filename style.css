@@ -46,3 +46,8 @@ section .gp{width:100%;zoom:var(--scale)}
 .scoreZoom button:disabled{opacity:.4;cursor:default}
 .line input{min-width:40px}
 @media(max-width:600px){.line{gap:5px}}
+.repeatBars{display:flex;align-items:center;justify-content:center;gap:6px;margin-bottom:5px;font-size:13px}
+.repeatBars button,.repeatBars select{padding:5px 8px}
+.repeatBars button[aria-pressed=true]{background:#087a69;color:white}
+.measure.inLoop{box-shadow:inset 0 -3px #099878}
+@media(max-width:600px){.repeatBars{font-size:11px;gap:4px}.repeatBars button,.repeatBars select{padding:4px}}
