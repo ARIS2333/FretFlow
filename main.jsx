@@ -53,7 +53,25 @@ function App(){
  </aside><Room key={current.file+current.version} s={current}/></>
 }
 
+function PickIcon({pick,legend=false}){
+ const path=pick==='↓'?'M1 9V1H9V9H7.7V3.5H2.3V9Z':
+            pick==='↑'?'M.5 1H2.5L5 7L7.5 1H9.5L5.5 9.5H4.5Z':'M1 4.3H9V5.7H1Z'
+ return <svg aria-hidden="true" viewBox="0 0 10 10" width={legend?12:6} height={legend?12:6}
+   x={legend?0:-3} y={legend?0:-12} fill="#1458bb"><path d={path}/></svg>
+}
+
+const HandMarks=React.memo(function HandMarks({page,rows,left,right}){
+ return <svg className="hands" viewBox="0 0 481 680" preserveAspectRatio="none" aria-hidden="true">
+   {originalBars.map(({p,y},i)=>p===page&&rows[i].map(([x,f,pick],j)=>
+     <g key={i+'-'+j} transform={`translate(${x},${y})`}>
+       {right&&<PickIcon pick={pick}/>}
+       {left&&f&&<text fill="#a03b17" y="45">{f}</text>}
+     </g>))}
+ </svg>
+})
+
 function Room({s}){
+ const [left,setLeft]=state(true),[right,setRight]=state(true)
  const known=s.file==='422-星降る海/星降る海.gp'&&s.pages===6
  const [pdf,fallback]=state(s.locked),[track,select]=state(s.locked?s.tracks[0]||'':'')
  const [time,tick]=state(0),[length,duration]=state(0),[playing,play]=state(false)
@@ -229,11 +247,17 @@ function Room({s}){
  {mapped&&aligned&&
    <Board axis={axis} length={length} offset={offset} tempo={tempo} barCount={bars.length} jumpKey={t=>seek(offset+t*15/tempo,true)} data={board} tick={beat*4+1e-8} ctx={ctx} seek={t=>seek(offset+t*15/tempo)}/>}
  {mapped&&(board?.status==='stale'||(board?.maps&&!aligned))&&<small>谱面或节奏已变化，请重新校对指板地图。</small>}
+ {known&&board?.hands&&<div className="handSwitch">
+ <strong>建议指法</strong>
+ <label><input type="checkbox" checked={left} onChange={e=>setLeft(e.target.checked)}/>左手 <span>1 食 · 2 中 · 3 无名 · 4 小</span></label>
+ <label><input type="checkbox" checked={right} onChange={e=>setRight(e.target.checked)}/>右手 <PickIcon legend pick="↓"/>下拨 <PickIcon legend pick="↑"/>上拨 <PickIcon legend pick="—"/>不拨</label>
+ </div>}
  <section ref={scroll} style={{"--score-width":`min(${zoom}%, ${9.4*zoom}px)`,"--scale":zoom/100}}>
  {pdf?<>{!mapped&&<p>{s.pages?(analysis?.error||(!known&&!analysis?'正在分析六线谱和伴奏…':'当前音频没有同步标记')):'无法解析此 GP，且未找到同名 PDF'}</p>}
  {mapped&&analysis&&<p>自动跟谱 · {analysis.uncertain?'起拍和速度待核对':'恒速 4/4 拍'}{analysis.issues.length>0&&' · 以下小节已静音，待校对 ' +analysis.issues.join('、')}</p>}
  {Array.from({length:s.pages},(_,p)=><article key={p}>
  <img loading="lazy" src={'/page/'+p+'/'+s.pdf.split('/').map(encodeURIComponent).join('/')} alt={'第 '+(p+1)+' 页'}/>
+ {known&&board?.hands&&(left||right)&&<HandMarks page={p} rows={board.hands} left={left} right={right}/>}
  {mapped&&bars.map(({p:page,x,y,w},i)=>page===p&&<div key={i} className={'measure '+(looping&&i>=first-1&&i<lastBar?'inLoop ':'')+(i===bar?'on':'')} ref={i===bar?cursor:null}
  style={{left:x/481*100+'%',top:(y-37)/680*100+'%',width:w/481*100+'%'}}
  onClick={e=>{const r=e.currentTarget.getBoundingClientRect();seek(offset+(i+(e.clientX-r.left)/r.width)*240/tempo)}}>

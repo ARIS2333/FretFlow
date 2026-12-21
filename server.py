@@ -80,6 +80,12 @@ def board(name):
         data=json.loads(cache.read_text())
         if data['pdf']!=name or data['digest']!=hashlib.sha256(pdf.read_bytes()).hexdigest():
             return dict(status="stale")
+        if name=='422-星降る海/星降る海.pdf':
+            from hands import suggestions
+            try:
+                data['hands']=suggestions(data['digest'])
+            except (AssertionError,IndexError,StopIteration,ValueError):
+                app.logger.warning("Fingerings do not match this edition")
         return data
     except (ValueError, KeyError, OSError, TypeError):
         return dict(status="stale")
