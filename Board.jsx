@@ -1,3 +1,4 @@
+import {createPortal} from 'react-dom'
 import {scaleMap} from './scale.mjs'
 import React,{useState,useRef,useEffect} from 'react'
 import './board.css'
@@ -54,7 +55,7 @@ function Neck({map,current,preview,onNote}){
  </svg>
 }
 
-export default function Board({data,tick,ctx,seek}){
+export default function Board({data,tick,ctx,seek,barCount,jumpKey,axis,length,offset,tempo}){
  const [manual,pin]=useState(null),[open,expand]=useState(true),[preview,show]=useState(null)
  const timer=useRef(),wrap=useRef()
  const live=data.changes.findLast(([t])=>t<=tick)?.[1]||data.changes[0][1]
@@ -92,7 +93,18 @@ export default function Board({data,tick,ctx,seek}){
    osc.connect(gain).connect(c.destination);osc.start();osc.stop(t+1.31)
    show(s+'-'+f);clearTimeout(timer.current);timer.current=setTimeout(()=>show(null),500)
  }
- return <div className="board">
+ const sections=React.useMemo(()=>{
+   const parts=[]
+   const keys=new Set()
+   for(const [at,region] of data.changes){
+     const key=data.maps[region].key
+     if(parts.at(-1)?.key===key)continue
+     keys.add(key)
+     parts.push({at,key,color:[...keys].indexOf(key)%4})
+   }
+   return parts
+ },[data])
+ return <><div className="board">
   <div className="boardTop">
    <strong>指板地图　1 = {map.key}</strong>
    <button aria-pressed={!manual} onClick={()=>pin(null)}>自动跟随</button>
@@ -112,4 +124,19 @@ export default function Board({data,tick,ctx,seek}){
    </div>
   </>}
  </div>
+ {axis&&length>0&&createPortal(<nav className="keyMap" aria-label="调性分段">
+
+  {sections.map(({at,key,color},i)=>{
+    const end=sections[i+1]?.at??barCount*16
+    const range=(Math.floor(at/16)+1)+'–'+Math.ceil(end/16)
+    const startTime=i===0?0:offset+at*15/tempo
+    const stopTime=i===sections.length-1?length:offset+end*15/tempo
+    return <button style={{flexGrow:Math.max(0,stopTime-startTime)}} aria-label={key+' 调，第 '+range+' 小节'} key={at} className={'tone'+color}
+      aria-current={tick>=at&&(tick<end||i===sections.length-1)?'step':undefined}
+      title={'跳到第 '+(Math.floor(at/16)+1)+' 小节 · 1 = '+key}
+      onClick={()=>{pin(null);jumpKey(at)}}>
+      <strong>{key}</strong><span>{range}</span>
+    </button>
+  })}
+ </nav>,axis)}</>
 }

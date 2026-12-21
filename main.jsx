@@ -60,6 +60,7 @@ function Room({s}){
  const [speed,rate]=state(1),[click,metro]=state(false),[tempo,bpm]=state(known?101:120)
  const [offset,shift]=state(Number(localStorage.getItem(s.file+track)??(known?.38:0)))
  const [ready,enable]=state(false),[voices,list]=state([]),[voice,choose]=state(0)
+ const [axis,setAxis]=state(null)
  const [zoom,setZoom]=state(()=>Number(localStorage.getItem('score.zoom'))||100)
  const anchor=ref(null)
  function resizeScore(value){
@@ -101,7 +102,7 @@ function Room({s}){
      }).catch(e=>{if(e.name!=='AbortError')result({error:'自动分析失败'})})
    return ()=>abort.abort()
  },[pdf,track])
- const beat=Math.max(0,(time-offset)*tempo/60),bar=Math.min(bars.length-1,Math.floor(beat/4))
+ const beat=Math.max(0,(time-offset)*tempo/60),bar=Math.min(bars.length-1,Math.floor(beat/4+1e-8))
  const mapped=pdf&&bars.length>0&&!!track&&!/片段|示范/.test(track)
  const [gpBars,setGpBars]=state([])
  const count=mapped?bars.length:!pdf&&!track&&ready?gpBars.length:0
@@ -188,8 +189,11 @@ function Room({s}){
  },[playing,track,tempo,click,offset])
  effect(()=>{if(mapped)cursor.current?.scrollIntoView({block:'center',inline:'center',behavior:'smooth'})},[bar,mapped,aligned])
  effect(()=>()=>{ctx.current?.close()},[])
- function seek(t){
-   if(looping&&mapped&&(t<from||t>=until))t=from
+ function seek(t,exitLoop=false){
+   if(looping&&mapped&&(t<from||t>=until)){
+     if(exitLoop)setLoop(false)
+     else t=from
+   }
    if(track){audio.current.currentTime=Math.max(0,t);tick(Math.max(0,t))}
    if(api.current)api.current.timePosition=Math.max(0,t-(track?offset:0))*1000
  }
@@ -223,7 +227,7 @@ function Room({s}){
  {s.tracks.map(t=><option key={t} value={t}>{name(t)}</option>)}</select>
  </div></header>
  {mapped&&aligned&&
-   <Board data={board} tick={beat*4} ctx={ctx} seek={t=>seek(offset+t*15/tempo)}/>}
+   <Board axis={axis} length={length} offset={offset} tempo={tempo} barCount={bars.length} jumpKey={t=>seek(offset+t*15/tempo,true)} data={board} tick={beat*4+1e-8} ctx={ctx} seek={t=>seek(offset+t*15/tempo)}/>}
  {mapped&&(board?.status==='stale'||(board?.maps&&!aligned))&&<small>谱面或节奏已变化，请重新校对指板地图。</small>}
  <section ref={scroll} style={{"--score-width":`min(${zoom}%, ${9.4*zoom}px)`,"--scale":zoom/100}}>
  {pdf?<>{!mapped&&<p>{s.pages?(analysis?.error||(!known&&!analysis?'正在分析六线谱和伴奏…':'当前音频没有同步标记')):'无法解析此 GP，且未找到同名 PDF'}</p>}
@@ -247,7 +251,7 @@ function Room({s}){
  {mapped&&<button onClick={()=>{setFirst(bar+1);setLastBar(bar+1)}}>当前小节</button>}
  </div>}
  <audio ref={audio} src={track?url(track):undefined} onLoadedMetadata={e=>{duration(e.target.duration);e.target.playbackRate=speed}} onPlay={()=>play(true)} onPause={()=>play(false)}/>
- <div className="line">{clock(time)}<input type="range" min="0" step=".01" max={length} value={time} onChange={e=>seek(+e.target.value)}/>{clock(length)}
+ <div className="line">{clock(time)}<div className="timeAxis"><input aria-label="播放进度" type="range" min="0" step=".01" max={length} value={time} onChange={e=>seek(+e.target.value)}/><div ref={setAxis}/></div>{clock(length)}
  <div className="scoreZoom" role="group" aria-label="谱面缩放">
  谱面<button aria-label="缩小谱面" disabled={zoom<=75} onClick={()=>resizeScore(zoom-25)}>−</button>
  <button aria-label="恢复谱面原始大小" title="恢复 100%" onClick={()=>resizeScore(100)}>{zoom}%</button>

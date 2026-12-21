@@ -51,3 +51,27 @@ main,section{min-height:0}
  .boardTop:after{content:"";flex-basis:100%;order:0}
 }
 .onlyUsed{display:flex;align-items:center;cursor:pointer;white-space:nowrap;font-size:12px;gap:3px}.onlyUsed input{margin:0;cursor:pointer}
+.keyMap{display:flex;align-items:center;gap:5px;padding:5px 2%;overflow-x:auto;flex:none;background:#fff}
+.keyMap>strong{font-size:11px;line-height:16px;white-space:nowrap;color:#49625f;margin-right:4px}
+.keyMap button{flex:1;min-width:58px;display:flex;align-items:center;justify-content:center;gap:9px;padding:6px 3px;border:0;border-radius:6px;background:color-mix(in srgb,var(--tone) 10%,white);color:var(--tone);font-size:13px}
+.keyMap .tone0{--tone:#086858}.keyMap .tone1{--tone:#4752a1}.keyMap .tone2{--tone:#984519}.keyMap .tone3{--tone:#923969}
+.keyMap button[aria-current]{background:var(--tone);color:white}
+.keyMap button:hover{outline:1px solid var(--tone)}
+.keyMap span{font-size:12px;font-variant-numeric:tabular-nums}
+@media(max-width:850px){.keyMap button{flex-direction:column;gap:0;padding:2px;font-size:12px;min-width:50px}.keyMap span{font-size:11px}.keyMap{gap:3px}}
+.timeAxis{flex:1;min-width:0}
+.timeAxis input{width:100%;display:block;margin:0}
+.timeAxis .keyMap{margin:2px 7px 0;padding:0;gap:0}
+.timeAxis .keyMap button{flex-basis:0;min-width:0;gap:2px;padding:3px 0;container-type:inline-size;overflow:hidden;font-size:12px}
+.keyMap span{white-space:nowrap;font-size:11px}
+@container (max-width:65px){.keyMap span{display:none}}
+@media(max-width:700px){
+ footer .line:has(.keyMap){display:grid;grid-template-columns:auto 1fr auto}
+ .line:has(.keyMap) .scoreZoom{grid-column:1/-1;justify-self:center}
+ .timeAxis .keyMap button{height:38px}
+}
+@container (min-width:30px) and (max-width:65px){
+ .keyMap span{display:block;font-size:clamp(9px,17cqw,11px);letter-spacing:-.4px}
+}
+.timeAxis .keyMap{align-items:stretch}
+.timeAxis .keyMap button{flex-direction:column;gap:0}
