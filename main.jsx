@@ -12,13 +12,45 @@ const clock=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')
 const name=s=>s.split('/').pop()
 function App(){
  const [songs,set]=state([]),[key,pick]=state(''),[q,search]=state('')
- const current=songs.find(s=>s.file===key)||songs[0]
- function load(){fetch('/library').then(r=>r.json()).then(set)}
+ const [collapsed,collapse]=state(()=>localStorage.getItem('library.collapsed')==='true')
+ const label=collapsed?'展开曲库':'收起曲库'
+ const [status,message]=state('正在读取曲库…')
+ const current=songs.find(s=>s.file===key)
+ const matches=songs.filter(s=>s.file.toLowerCase().includes(q.trim().toLowerCase()))
+ function load(){
+   fetch('/library').then(r=>r.json()).then(rows=>{
+     set(rows.map(s=>{
+       const folder=s.file.split('/').at(-2)||s.title
+       const number=folder.match(/^\d+/)?.[0]
+       return {...s,number,folder:folder.replace(/^\d+[-_ ]*/, '')}
+     }).sort((a,b)=>Number(a.number??Infinity)-Number(b.number??Infinity)||a.file.localeCompare(b.file)))
+     message('请将 GP 或 PDF 文件放入 Resource 并刷新曲库')
+   }).catch(()=>message('曲库读取失败，请刷新重试'))
+ }
  effect(load,[])
- return <><aside><h2><i>♬</i> 弦间</h2><small>本地曲库　{songs.length}</small><button onClick={load} title="重新扫描 Resource">↻</button>
+ if(!current)return <main className="home"><div className="catalog">
+   <div className="brand"><i>♬</i> 弦间 · FretFlow</div>
+   <div className="libraryHead"><h1>本地曲库 <small>{songs.length} 首</small></h1>
+    <button onClick={load}>↻ 刷新曲库</button></div>
+   <input type="search" aria-label="搜索曲库" placeholder="搜索编号或曲名" value={q} onChange={e=>search(e.target.value)}/>
+   <div className="entries">{matches.map(s=><button key={s.file} onClick={()=>{search('');pick(s.file)}}>
+     <span>{s.number?.padStart(3,'0')||'—'}</span>
+     <strong>{s.title}{s.folder&&s.folder!==s.title&&<sub>{s.folder}</sub>}</strong>
+     <span className={s.analyzed?"status done":"status"} title={s.analyzed?"检测到 .fretflow 文件夹":"未检测到 .fretflow 文件夹"}>{s.analyzed?"✓ 已分析":"待分析"}</span><span>›</span></button>)}</div>
+   {!matches.length&&<p>{songs.length?'没有匹配的曲目':status}</p>}
+ </div></main>
+ return <><button className={'libraryToggle'+(collapsed?' closed':'')} title={label} aria-label={label}
+ aria-expanded={!collapsed} aria-controls="library" onClick={()=>{
+   localStorage.setItem('library.collapsed',String(!collapsed))
+   collapse(!collapsed)
+ }}>
+ <svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+ <rect x="1.5" y="2.5" width="17" height="15" rx="3"/><path d="M7 3v14"/>
+ <path d={collapsed?'M11 7l3 3-3 3':'M14 7l-3 3 3 3'}/></svg>
+ </button><aside id="library" hidden={collapsed}><h2><i>♬</i> 弦间</h2><button onClick={()=>{search('');pick('')}}>← 曲库首页</button><button onClick={load} title="重新扫描 Resource">↻</button>
  <input placeholder="搜索曲谱…" value={q} onChange={e=>search(e.target.value)}/>
- {songs.filter(s=>s.file.toLowerCase().includes(q.toLowerCase())).map(s=><button className={s===current?'song active':'song'} key={s.file} onClick={()=>pick(s.file)}>{s.title}<sub>{s.file.split('/').slice(0,-1).join('/')}</sub></button>)}
- </aside>{current?<Room key={current.file+current.version} s={current}/>:<main>请将 GP 或 PDF 文件放入 Resource 并刷新曲库</main>}</>
+ {matches.map(s=><button className={s===current?'song active':'song'} key={s.file} onClick={()=>pick(s.file)}>{s.title}<sub>{s.file.split('/').slice(0,-1).join('/')}</sub></button>)}
+ </aside><Room key={current.file+current.version} s={current}/></>
 }
 
 function Room({s}){
@@ -28,6 +60,23 @@ function Room({s}){
  const [speed,rate]=state(1),[click,metro]=state(false),[tempo,bpm]=state(known?101:120)
  const [offset,shift]=state(Number(localStorage.getItem(s.file+track)??(known?.38:0)))
  const [ready,enable]=state(false),[voices,list]=state([]),[voice,choose]=state(0)
+ const [zoom,setZoom]=state(()=>Number(localStorage.getItem('score.zoom'))||100)
+ const anchor=ref(null)
+ function resizeScore(value){
+   const el=scroll.current
+   anchor.current=[(el.scrollLeft+el.clientWidth/2)/el.scrollWidth,(el.scrollTop+el.clientHeight/2)/el.scrollHeight]
+   localStorage.setItem('score.zoom',String(value))
+   setZoom(value)
+ }
+ React.useLayoutEffect(()=>{
+   const el=scroll.current
+   if(!anchor.current)return
+   const [x,y]=anchor.current
+   el.scrollLeft=x*el.scrollWidth-el.clientWidth/2
+   el.scrollTop=y*el.scrollHeight-el.clientHeight/2
+   anchor.current=null
+   if(playing)cursor.current?.scrollIntoView({block:'center',inline:'center'})
+ },[zoom])
  const audio=ref(),host=ref(),api=ref(),ctx=ref(),cursor=ref(),scroll=ref()
  const [analysis,result]=state(null)
  const [board,loadBoard]=state(null)
@@ -99,7 +148,7 @@ function Room({s}){
    }
    frame();return ()=>cancelAnimationFrame(id)
  },[playing,track,tempo,click,offset])
- effect(()=>{if(mapped)cursor.current?.scrollIntoView({block:'center',behavior:'smooth'})},[bar,mapped,aligned])
+ effect(()=>{if(mapped)cursor.current?.scrollIntoView({block:'center',inline:'center',behavior:'smooth'})},[bar,mapped,aligned])
  effect(()=>()=>{ctx.current?.close()},[])
  function seek(t){
    if(track){audio.current.currentTime=Math.max(0,t);tick(Math.max(0,t))}
@@ -132,11 +181,11 @@ function Room({s}){
  <select aria-label="音频文件" value={track} onChange={e=>change(e.target.value)}>
  {!pdf&&<option value="">谱内播放</option>}
  {s.tracks.map(t=><option key={t} value={t}>{name(t)}</option>)}</select>
- <a href={url(s.file)} download>原谱 ↓</a></div></header>
+ </div></header>
  {mapped&&aligned&&
    <Board data={board} tick={beat*4} ctx={ctx} seek={t=>seek(offset+t*15/tempo)}/>}
  {mapped&&(board?.status==='stale'||(board?.maps&&!aligned))&&<small>谱面或节奏已变化，请重新校对指板地图。</small>}
- <section ref={scroll}>
+ <section ref={scroll} style={{"--score-width":`min(${zoom}%, ${9.4*zoom}px)`,"--scale":zoom/100}}>
  {pdf?<>{!mapped&&<p>{s.pages?(analysis?.error||(!known&&!analysis?'正在分析六线谱和伴奏…':'当前音频没有同步标记')):'无法解析此 GP，且未找到同名 PDF'}</p>}
  {mapped&&analysis&&<p>自动跟谱 · {analysis.uncertain?'起拍和速度待核对':'恒速 4/4 拍'}{analysis.issues.length>0&&' · 以下小节已静音，待校对 ' +analysis.issues.join('、')}</p>}
  {Array.from({length:s.pages},(_,p)=><article key={p}>
@@ -147,7 +196,12 @@ function Room({s}){
  {i===bar&&<b style={{left:Math.min(1,beat/4-i)*100+'%'}}/>}</div>)}</article>)}</>:<div className="gp" ref={host}/>}
  </section>
  <footer><audio ref={audio} src={track?url(track):undefined} onLoadedMetadata={e=>{duration(e.target.duration);e.target.playbackRate=speed}} onPlay={()=>play(true)} onPause={()=>play(false)}/>
- <div className="line">{clock(time)}<input type="range" min="0" step=".01" max={length} value={time} onChange={e=>seek(+e.target.value)}/>{clock(length)}</div>
+ <div className="line">{clock(time)}<input type="range" min="0" step=".01" max={length} value={time} onChange={e=>seek(+e.target.value)}/>{clock(length)}
+ <div className="scoreZoom" role="group" aria-label="谱面缩放">
+ 谱面<button aria-label="缩小谱面" disabled={zoom<=75} onClick={()=>resizeScore(zoom-25)}>−</button>
+ <button aria-label="恢复谱面原始大小" title="恢复 100%" onClick={()=>resizeScore(100)}>{zoom}%</button>
+ <button aria-label="放大谱面" disabled={zoom>=250} onClick={()=>resizeScore(zoom+25)}>＋</button>
+ </div></div>
  <div className="controls"><button onClick={()=>seek(0)}>↤</button><button className="start" disabled={disabled} onClick={toggle}>{playing?'Ⅱ':'▶'}</button>
  {mapped&&<strong>第 {bar+1} / {bars.length} 小节</strong>}
  <select aria-label="播放速度" value={speed} onChange={e=>rate(+e.target.value)}>{[.25,.5,.6,.7,.75,.8,.9,1,1.1,1.25,1.5].map(v=><option key={v} value={v}>{Math.round(v*100)}%</option>)}</select>

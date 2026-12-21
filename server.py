@@ -64,7 +64,7 @@ def library():
             except RuntimeError:
                 pass
         board_file=pdf.parent/".fretflow"/"fretboard.json"
-        songs.append(dict(title=p.stem, file=relative(p), locked=locked, tracks=tracks,
+        songs.append(dict(title=p.stem, analyzed=board_file.parent.is_dir(), file=relative(p), locked=locked, tracks=tracks,
                           pdf=relative(pdf), pages=pages, version=str((board_file.stat().st_mtime_ns if board_file.is_file() else 0,p.stat().st_mtime_ns,pdf.stat().st_mtime_ns if pages else 0,[(root/t).stat().st_mtime_ns for t in tracks]))))
     return songs
 
@@ -96,8 +96,18 @@ def analysis(name):
     if not backing:
         return dict(error='缺少完整伴奏')
     try:
-        return prepare(pdf,backing,' '.join(t.name for t in tracks),
+        result=prepare(pdf,backing,' '.join(t.name for t in tracks),
                        (pdf.stat().st_mtime_ns,backing.stat().st_mtime_ns))
+        calibration=(pdf.parent/'.fretflow'/'timing.json').resolve()
+        if calibration.is_relative_to(root) and calibration.is_file():
+            try:
+                saved=json.loads(calibration.read_text())
+                if (saved['audio']==hashlib.sha256(backing.read_bytes()).hexdigest()
+                        and 30<=saved['bpm']<=300 and -60<=saved['offset']<=60):
+                    return dict(result, bpm=saved['bpm'], offset=saved['offset'], uncertain=False)
+            except (KeyError, TypeError, ValueError, OSError):
+                pass
+        return result
     except (ValueError,RuntimeError,OSError,SubprocessError):
         return dict(error='请检查 PDF 版式、伴奏及 FFmpeg')
 

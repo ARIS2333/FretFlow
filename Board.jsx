@@ -1,3 +1,4 @@
+import {scaleMap} from './scale.mjs'
 import React,{useState,useRef,useEffect} from 'react'
 import './board.css'
 
@@ -34,16 +35,17 @@ function Neck({map,current,preview,onNote}){
   <path d={`M53 ${y(s)}H1101`} stroke="#d0ccc1" strokeWidth={.64+s*.46}/>
   <path d={`M53 ${y(s)-.45}H1101`} stroke="white" opacity=".58" strokeWidth=".55"/>
  </g>)}
- {markers.map(([s,f,label,oct,used])=>{
+ {markers.map(([s,f,label,oct,used,extra])=>{
    const id=s+'-'+f
    const active=preview===id||(!preview&&current?.[0]===s&&current[1]===f)
    const type=active?'now':label==='1'?'root':!used?'extra':label.length>1?'acc':'used'
    const ink=['now','extra','acc'].includes(type)?'#202d28':'white'
-   const text=s+' 弦 '+f+' 品 · '+(oct>0?'高音 ':oct<0?'低音 ':'')+label+(used?' · 原谱':' · 补充')
+   const text=(extra?'额外指法 · ':'')+s+' 弦 '+f+' 品 · '+(oct>0?'高音 ':oct<0?'低音 ':'')+label+(used?' · 原谱':' · 补充')
    return <g key={id} role="button" tabIndex="0" aria-label={text} transform={`translate(${x(f)} ${y(s)})`}
      onClick={()=>onNote(s,f)} onKeyDown={e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();e.stopPropagation();onNote(s,f)}}}>
     <title>{text}</title>
     {active&&<circle r="15" fill="#ffdb4370"/>}
+    {extra&&<circle r="13" fill="none" stroke="white" strokeDasharray="3 2"/>}
     <circle r="11.4" fill={colors[type]} stroke={active?'#fff5a4':'#ffffff88'} strokeWidth={active?2:1}/>
     <text textAnchor="middle" fontSize={label.length>1?12:15} fontWeight="bold" fill={ink} y={5-Math.sign(oct)*1.3}>{label}</text>
     {Array.from({length:Math.abs(oct)},(_,i)=><circle key={i} cx={(i-(Math.abs(oct)-1)/2)*4} cy={-8.2*Math.sign(oct)} r="1.45" fill={ink}/>)}
@@ -57,6 +59,11 @@ export default function Board({data,tick,ctx,seek}){
  const timer=useRef(),wrap=useRef()
  const live=data.changes.findLast(([t])=>t<=tick)?.[1]||data.changes[0][1]
  const id=manual||live,map=data.maps[id]
+ const [onlyUsed,setOnlyUsed]=useState(()=>localStorage.getItem('board.onlyUsed')==='true')
+ const markers=React.useMemo(()=>{
+   const all=scaleMap(map)
+   return onlyUsed?all.filter(([, , , , used])=>used):all
+ },[map,onlyUsed])
  const event=data.timeline.findLast(([t])=>t<=tick)
  const current=live===id&&event?.length>1?(event[3]&&tick-event[0]<.38?event[3]:event.slice(1,3)):null
  const start=data.changes.find(([,r])=>r===id)[0]
@@ -90,14 +97,18 @@ export default function Board({data,tick,ctx,seek}){
    <strong>指板地图　1 = {map.key}</strong>
    <button aria-pressed={!manual} onClick={()=>pin(null)}>自动跟随</button>
    {Object.entries(data.maps).map(([k,m],index)=><button key={k} aria-pressed={id===k} onClick={()=>{pin(k);expand(true)}} >把位 {index+1} · {m.key}<span>　{m.lo}–{m.hi} 品</span></button>)}
+   <label className="onlyUsed"><input type="checkbox" checked={onlyUsed} onChange={e=>{
+     setOnlyUsed(e.target.checked)
+     localStorage.setItem('board.onlyUsed',String(e.target.checked))
+   }}/>仅看原谱用音</label>
    <button className="fold" aria-expanded={open} onClick={()=>expand(!open)}>{open?'收起 ⌃':'展开 ⌄'}</button>
   </div>
   {open&&<>
-   <div className="neck" ref={wrap}><Neck map={map} current={current} preview={preview} onNote={audition}/></div>
+   <div className="neck" ref={wrap}><Neck map={{...map,markers}} current={current} preview={preview} onNote={audition}/></div>
    <div className="boardInfo">
     <button onClick={()=>{seek(start);pin(null)}}>跳到第 {Math.floor(start/16)+1} 小节</button>
     <span><strong className="range">{map.lo}–{map.hi} 品　</strong>{map.tip}</span>
-    <div>{['Do','原谱','补充','变化音','当前'].map((label,i)=><span key={label}><em style={{background:Object.values(colors)[i]}}/>{label}</span>)}</div>
+    <div>{['Do','原谱','补充','变化音','当前'].map((label,i)=>onlyUsed&&label==="补充"?null:<span key={label}><em style={{background:Object.values(colors)[i]}}/>{label}</span>)}</div>
    </div>
   </>}
  </div>
